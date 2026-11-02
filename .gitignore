@@ -1,0 +1,22 @@
+# Third-party binaries are fetched + checksum-verified by Fetch-Tools.ps1,
+# never committed (keeps the repo small, legally clean, and avoids GitHub/AV
+# flags on the kernel driver). Run Fetch-Tools.ps1 after cloning.
+zapret/
+goodbyedpi/
+cloudflared.exe
+cloudflared-*.exe
+
+# Downloads / archives
+*.zip
+*.tar.gz
+
+# Logs & temp
+*.log
+*.tmp
+err.log
+run.log
+
+# OS cruft
+Thumbs.db
+desktop.ini
+.DS_Store
