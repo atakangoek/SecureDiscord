@@ -1,5 +1,7 @@
 # SecureDiscord
 
+*Language / Dil: **English** · [Türkçe](README.tr.md)*
+
 Regain access to Discord on networks that block it, on Windows — **without a VPN**.
 SecureDiscord diagnoses *how* Discord is being blocked and applies the matching
 local fix: encrypted DNS for DNS-level blocks, or local DPI-desync (packet
