@@ -7,8 +7,8 @@
 
     Run elevated. Undo with:  .\Uninstall-Zapret.ps1
 
-    Example:
-      .\Install-Zapret.ps1 -WinwsArgs "--wf-tcp=80,443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=md5sig --dpi-desync-fake-tls=C:\Users\Admin\Documents\GitHub\EBP\discord-securedns\zapret\fake\tls_clienthello_www_google_com.bin"
+    Example (use the full path to this folder's fake-TLS file):
+      .\Install-Zapret.ps1 -WinwsArgs "--wf-tcp=80,443 --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=md5sig --dpi-desync-fake-tls=<SecureDiscord folder>\zapret\fake\tls_clienthello_www_google_com.bin"
 #>
 
 #requires -RunAsAdministrator
