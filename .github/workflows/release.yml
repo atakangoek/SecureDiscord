@@ -52,12 +52,14 @@ jobs:
         shell: pwsh
         run: |
           $stage = 'dist\SecureDiscord'
-          New-Item -ItemType Directory -Force -Path "$stage\zapret\bin","$stage\zapret\fake" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage\zapret\bin","$stage\zapret\fake","$stage\lang" | Out-Null
           Copy-Item .\dist\SecureDiscord.exe   "$stage\" -Force
           Copy-Item .\zapret\bin\*             "$stage\zapret\bin\"  -Force
           Copy-Item .\zapret\fake\*            "$stage\zapret\fake\" -Force
+          Copy-Item .\lang\*                   "$stage\lang\" -Force
           Copy-Item .\discord-hostlist.txt     "$stage\" -Force
           Copy-Item .\README.md                "$stage\" -Force -ErrorAction SilentlyContinue
+          Copy-Item .\README.tr.md             "$stage\" -Force -ErrorAction SilentlyContinue
           Copy-Item .\LICENSE                  "$stage\" -Force -ErrorAction SilentlyContinue
           Copy-Item .\THIRD-PARTY-NOTICES.txt  "$stage\" -Force -ErrorAction SilentlyContinue
           $zip = "SecureDiscord-portable-v${{ steps.ver.outputs.version }}.zip"
