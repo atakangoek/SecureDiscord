@@ -16,6 +16,27 @@ your traffic still goes out over your own network connection.
 > It loads a kernel packet-filter driver (WinDivert); on a managed/organization PC,
 > confirm that's acceptable first.
 
+## The app (GUI)
+
+The easiest way to use SecureDiscord is the portable GUI:
+
+- **`SecureDiscord.exe`** (from a [Release](../../releases)) — double-click; it
+  self-elevates (UAC) and opens the window. Or, to run from source without
+  compiling, double-click **`SecureDiscord.cmd`**.
+- **One toggle** turns the bypass on/off.
+- **"Always on (start with Windows)"** registers a boot task so it comes back
+  after every reboot.
+- It **auto-detects a working strategy** the first time you turn it on, and
+  **"Re-detect strategy"** finds a new one if the network's filtering changes.
+- It's scoped to Discord domains (`discord-hostlist.txt`), so it leaves your
+  other traffic alone.
+
+**Portable:** copy the whole folder (including `zapret\`) anywhere — a USB stick,
+another PC — and run it. It finds its own folder, so paths with spaces are fine.
+It still needs **administrator** rights on the target machine (to load the
+WinDivert driver), and the bundled `.exe`/driver are unsigned, so SmartScreen or
+antivirus may warn on first run.
+
 ## How blocking works (and how this helps)
 
 | Block type | Symptom | Fix SecureDiscord uses |
@@ -77,6 +98,28 @@ their official sources and verified at fetch time**, so you can audit what runs:
 | `Test-GoodbyeDPI.ps1` | Try GoodbyeDPI presets |
 | `Install-GoodbyeDPI.ps1` / `Uninstall-GoodbyeDPI.ps1` | GoodbyeDPI as a service / remove |
 | `Setup-SecureDNS.ps1` / `Remove-SecureDNS.ps1` | Encrypted DNS (DoH) for DNS-level blocks |
+| `SecureDiscord-GUI.ps1` / `SecureDiscord.cmd` | The GUI app and its source launcher |
+
+## Building a release
+
+A GitHub Actions workflow (`.github/workflows/release.yml`) builds the portable
+package automatically:
+
+1. Fetches + checksum-verifies the zapret binaries (`Fetch-Tools.ps1`).
+2. Compiles `SecureDiscord-GUI.ps1` into `SecureDiscord.exe` with **PS2EXE**
+   (`-requireAdmin`, so it prompts for UAC).
+3. Bundles the exe + verified binaries + hostlist into
+   `SecureDiscord-portable-v<x>.zip`.
+4. On a version tag it publishes a **GitHub Release** with that zip attached.
+
+To cut a release:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+Or run the workflow manually from the **Actions** tab (uploads the zip as a build
+artifact without creating a release).
 
 ## Credits
 

@@ -16,6 +16,11 @@ cloudflared-*.exe
 err.log
 run.log
 
+# App runtime state / build output (per-machine, not source)
+securediscord.config.json
+.unblocked
+dist/
+
 # OS cruft
 Thumbs.db
 desktop.ini
