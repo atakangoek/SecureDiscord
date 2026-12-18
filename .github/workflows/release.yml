@@ -23,9 +23,12 @@ jobs:
         shell: pwsh
         run: .\Fetch-Tools.ps1 -Skip goodbyedpi
 
-      - name: Install PS2EXE
-        shell: pwsh
-        run: Install-Module -Name ps2exe -Force -Scope CurrentUser -AcceptLicense
+      - name: Install PS2EXE (Windows PowerShell 5.1, matches the target runtime)
+        shell: powershell
+        run: |
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name ps2exe -Force -Scope CurrentUser
 
       - name: Determine version
         id: ver
@@ -36,7 +39,7 @@ jobs:
           "Version: $v"
 
       - name: Compile GUI to SecureDiscord.exe
-        shell: pwsh
+        shell: powershell
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $v = '${{ steps.ver.outputs.version }}' -replace '[^0-9.]',''
@@ -56,6 +59,7 @@ jobs:
           Copy-Item .\discord-hostlist.txt     "$stage\" -Force
           Copy-Item .\README.md                "$stage\" -Force -ErrorAction SilentlyContinue
           Copy-Item .\LICENSE                  "$stage\" -Force -ErrorAction SilentlyContinue
+          Copy-Item .\THIRD-PARTY-NOTICES.txt  "$stage\" -Force -ErrorAction SilentlyContinue
           $zip = "SecureDiscord-portable-v${{ steps.ver.outputs.version }}.zip"
           Compress-Archive -Path "$stage\*" -DestinationPath ".\dist\$zip" -Force
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append

@@ -1,0 +1,28 @@
+SecureDiscord — Third-Party Notices
+===================================
+
+The SecureDiscord scripts are MIT-licensed (see LICENSE). The portable release
+bundles the following third-party components, each under its own license. They
+are downloaded from their official sources and checksum-verified at build time;
+SecureDiscord does not modify them.
+
+- zapret (winws, ip2net, mdig, killall)
+  Author: bol-van
+  Source: https://github.com/bol-van/zapret
+  License: see the project's docs/LICENSE.txt (upstream).
+
+- WinDivert (WinDivert.dll, WinDivert64.sys / WinDivert32.sys)
+  Author: basil00
+  Source: https://github.com/basil00/WinDivert
+  License: LGPL v3 / GPL v2 (dual). See upstream LICENSE.
+
+- Cygwin runtime (cygwin1.dll), bundled by zapret for winws
+  Source: https://www.cygwin.com/
+  License: LGPL (with the Cygwin linking exception). See upstream.
+
+Not bundled in the Discord release, but used by other scripts in this repo:
+
+- GoodbyeDPI — ValdikSS — https://github.com/ValdikSS/GoodbyeDPI
+- cloudflared — Cloudflare — https://github.com/cloudflare/cloudflared
+
+For the full license text of each component, see its upstream repository.
