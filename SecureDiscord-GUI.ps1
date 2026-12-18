@@ -36,6 +36,9 @@ $script:FakeTls  = Join-Path $script:Root 'zapret\fake\tls_clienthello_www_googl
 $script:Hostlist = Join-Path $script:Root 'discord-hostlist.txt'
 $script:Config   = Join-Path $script:Root 'securediscord.config.json'
 $script:TaskName = 'Zapret-Discord'   # reuse the existing name - do NOT invent a new/hidden one
+# All hosts must work. gateway.discord.gg carries login/chat - a strategy that
+# only passes discord.com is NOT good enough (seen in earlier testing).
+$script:Hosts = @('discord.com','gateway.discord.gg','discord.gg','cdn.discordapp.com')
 
 # --- Core helpers (pure logic - unit-testable) --------------------------------
 function Test-IsAdmin {
@@ -289,25 +292,48 @@ function Show-MainForm {
         $bgTimer.Start()
     }
 
-    # ---- detection scriptblock (self-contained: starts/stops winws itself) ----
+    # ---- detection scriptblock (self-contained: starts/stops winws itself).
+    #      A strategy wins only if EVERY host handshakes. ----
     $detectSB = {
-        param($winws, $binDir, $candidates)
-        function _run { [bool](Get-Process winws -ErrorAction SilentlyContinue) }
+        param($winws, $binDir, $candidates, $hosts)
         Get-Process winws -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 400
         foreach ($c in $candidates) {
             Start-Process -FilePath $winws -ArgumentList $c.ArgString -WorkingDirectory $binDir -WindowStyle Hidden | Out-Null
             Start-Sleep -Seconds 4
-            $ok = $false
-            try { Invoke-WebRequest -Uri 'https://discord.com' -Method Head -TimeoutSec 8 -UseBasicParsing -ErrorAction Stop | Out-Null; $ok = $true }
-            catch { if ($_.Exception.Response) { $ok = $true } }
+            $allOk = $true
+            foreach ($h in $hosts) {
+                $ok = $false
+                try { Invoke-WebRequest -Uri "https://$h" -Method Head -TimeoutSec 5 -UseBasicParsing -ErrorAction Stop | Out-Null; $ok = $true }
+                catch { if ($_.Exception.Response) { $ok = $true } }
+                if (-not $ok) { $allOk = $false; break }
+            }
             Get-Process winws -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Milliseconds 600
-            if ($ok) { return $c }
+            if ($allOk) { return $c }
         }
         return $null
     }
+    # Reachability check over ALL hosts; returns an object with a summary.
+    $reachSB = {
+        param($hosts)
+        $failed = @()
+        foreach ($h in $hosts) {
+            $ok = $false
+            try { Invoke-WebRequest -Uri "https://$h" -Method Head -TimeoutSec 5 -UseBasicParsing -ErrorAction Stop | Out-Null; $ok = $true }
+            catch { if ($_.Exception.Response) { $ok = $true } }
+            if (-not $ok) { $failed += $h }
+        }
+        [pscustomobject]@{ AllOk = ($failed.Count -eq 0); Failed = $failed }
+    }
     $candidates = Get-Strategies | ForEach-Object { @{ Name=$_.Name; ArgString=(Build-WinwsArgs -Strategy $_) } }
+
+    # Stop an active boot task before detection so its restart policy can't
+    # relaunch winws mid-test.
+    $stopTaskForDetect = {
+        $i = Get-AutoStartInfo
+        if ($i.Exists -and $i.State -eq 'Running') { Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 400 }
+    }
 
     # ---- actions ----
     $applyAutoStart = {
@@ -320,34 +346,37 @@ function Show-MainForm {
         else { Remove-AutoStart; $hint.Text = 'Always-on disabled.' }
     }
 
+    $onDetected = {
+        param($winner)
+        if ($winner) {
+            Save-Config -StrategyName $winner.Name -ArgString $winner.ArgString
+            if ($always.Checked) { Install-AutoStart -ArgString $winner.ArgString }  # keep boot task in sync
+            Start-Bypass -ArgString $winner.ArgString | Out-Null
+            & $setBusy $false ("Using: " + $winner.Name)
+        } else {
+            & $setBusy $false 'No working strategy found on this network.'
+        }
+        & $updateStatus
+    }
+
     $turnOn = {
         $cfg = Load-Config
-        if ($cfg -and $cfg.argString) {
+        if ($cfg) {
             & $setBusy $true 'Starting...'
             Start-Bypass -ArgString $cfg.argString | Out-Null
             & $updateStatus
-            # verify reachability in background
-            & $setBusy $true 'Verifying Discord...'
-            & $runBg { param($h) try { Invoke-WebRequest "https://$h" -Method Head -TimeoutSec 8 -UseBasicParsing -ErrorAction Stop | Out-Null; $true } catch { if ($_.Exception.Response) { $true } else { $false } } } @('discord.com') {
-                param($reach)
+            & $setBusy $true 'Verifying all Discord hosts...'
+            & $runBg $reachSB @(,$script:Hosts) {
+                param($r)
                 & $setBusy $false ''
                 & $updateStatus
-                if (-not $reach) { $hint.Text = 'Started, but Discord still blocked - try Re-detect strategy.' }
-                else { $hint.Text = 'Discord reachable.' }
+                if ($r -and $r.AllOk) { $hint.Text = 'All Discord hosts reachable.' }
+                else { $hint.Text = ('Still blocked: ' + (($r.Failed) -join ', ') + ' - try Re-detect.') }
             }
         } else {
-            & $setBusy $true 'Detecting a working strategy...'
-            & $runBg $detectSB @($script:Winws,$script:BinDir,$candidates) {
-                param($winner)
-                if ($winner) {
-                    Save-Config -StrategyName $winner.Name -ArgString $winner.ArgString
-                    Start-Bypass -ArgString $winner.ArgString | Out-Null
-                    & $setBusy $false ("Using: " + $winner.Name)
-                } else {
-                    & $setBusy $false 'No working strategy found on this network.'
-                }
-                & $updateStatus
-            }
+            & $stopTaskForDetect
+            & $setBusy $true 'Detecting a working strategy (tests all hosts)...'
+            & $runBg $detectSB @($script:Winws,$script:BinDir,$candidates,$script:Hosts) $onDetected
         }
     }
 
@@ -357,19 +386,16 @@ function Show-MainForm {
     })
     $always.Add_Click($applyAutoStart)
     $check.Add_Click({
-        & $setBusy $true 'Checking discord.com...'
-        & $runBg { param($h) try { Invoke-WebRequest "https://$h" -Method Head -TimeoutSec 8 -UseBasicParsing -ErrorAction Stop | Out-Null; $true } catch { if ($_.Exception.Response) { $true } else { $false } } } @('discord.com') {
-            param($reach); & $setBusy $false ($(if ($reach) { 'discord.com is reachable.' } else { 'discord.com is BLOCKED.' }))
+        & $setBusy $true 'Checking all Discord hosts...'
+        & $runBg $reachSB @(,$script:Hosts) {
+            param($r)
+            & $setBusy $false ($(if ($r -and $r.AllOk) { 'All Discord hosts reachable.' } else { 'Blocked: ' + (($r.Failed) -join ', ') }))
         }
     })
     $redetect.Add_Click({
-        & $setBusy $true 'Detecting a working strategy...'
-        & $runBg $detectSB @($script:Winws,$script:BinDir,$candidates) {
-            param($winner)
-            if ($winner) { Save-Config -StrategyName $winner.Name -ArgString $winner.ArgString; Start-Bypass -ArgString $winner.ArgString | Out-Null; & $setBusy $false ("Using: " + $winner.Name) }
-            else { & $setBusy $false 'No working strategy found.' }
-            & $updateStatus
-        }
+        & $stopTaskForDetect
+        & $setBusy $true 'Detecting a working strategy (tests all hosts)...'
+        & $runBg $detectSB @($script:Winws,$script:BinDir,$candidates,$script:Hosts) $onDetected
     })
 
     # ---- startup checks ----
