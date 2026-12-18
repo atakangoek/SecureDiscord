@@ -39,7 +39,7 @@ sc.exe start $svc | Out-Null
 Start-Sleep -Seconds 3
 
 $state = (Get-Service $svc -ErrorAction SilentlyContinue).Status
-Write-Host "Service state: $state" -ForegroundColor (if ($state -eq 'Running') {'Green'} else {'Yellow'})
+Write-Host "Service state: $state" -ForegroundColor $(if ($state -eq 'Running') {'Green'} else {'Yellow'})
 
 Write-Host "`nVerifying discord.com handshake..." -ForegroundColor Cyan
 try {

@@ -1,0 +1,84 @@
+name: Build portable release
+
+# Build a portable Windows package and attach it to a GitHub Release.
+# The third-party binaries are NOT in the repo; they are downloaded and
+# checksum-verified at build time by Fetch-Tools.ps1, then bundled.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch + verify tools (zapret)
+        shell: pwsh
+        run: .\Fetch-Tools.ps1 -Skip goodbyedpi
+
+      - name: Install PS2EXE
+        shell: pwsh
+        run: Install-Module -Name ps2exe -Force -Scope CurrentUser -AcceptLicense
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like 'refs/tags/*') { $env:GITHUB_REF -replace '^refs/tags/v?','' } else { '0.0.0-dev' }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "Version: $v"
+
+      - name: Compile GUI to SecureDiscord.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $v = '${{ steps.ver.outputs.version }}' -replace '[^0-9.]',''
+          if (-not $v) { $v = '0.0.0' }
+          Invoke-ps2exe -inputFile .\SecureDiscord-GUI.ps1 -outputFile .\dist\SecureDiscord.exe `
+            -noConsole -requireAdmin -title 'SecureDiscord' -product 'SecureDiscord' `
+            -company 'SecureDiscord' -version $v
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $stage = 'dist\SecureDiscord'
+          New-Item -ItemType Directory -Force -Path "$stage\zapret\bin","$stage\zapret\fake" | Out-Null
+          Copy-Item .\dist\SecureDiscord.exe   "$stage\" -Force
+          Copy-Item .\zapret\bin\*             "$stage\zapret\bin\"  -Force
+          Copy-Item .\zapret\fake\*            "$stage\zapret\fake\" -Force
+          Copy-Item .\discord-hostlist.txt     "$stage\" -Force
+          Copy-Item .\README.md                "$stage\" -Force -ErrorAction SilentlyContinue
+          Copy-Item .\LICENSE                  "$stage\" -Force -ErrorAction SilentlyContinue
+          $zip = "SecureDiscord-portable-v${{ steps.ver.outputs.version }}.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath ".\dist\$zip" -Force
+          "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Get-ChildItem .\dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SecureDiscord-portable
+          path: dist/${{ env.ZIP }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ env.ZIP }}
+          body: |
+            Portable SecureDiscord build.
+
+            - `SecureDiscord.exe` self-elevates (UAC) and opens the GUI.
+            - Toggle the bypass on/off; tick "Always on" to start it with Windows.
+            - Bundled winws/WinDivert were downloaded from the official zapret
+              release and checksum-verified during this build.
+
+            Note: the .exe and the WinDivert driver are unsigned, so SmartScreen
+            or antivirus may warn on first run (common for DPI/bypass tools).
